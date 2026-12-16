@@ -1,29 +1,30 @@
 {
   "name": "mohammedalama/tla-plus-php",
-  "description": "A PHP package bridging TLA+ formal verification concepts with elegant PHP development, featuring a state-machine model checker, trace engine, Pest integration, and TLC wrapper.",
+  "description": "A zero-dependency PHP safety model checker inspired by TLA+ and TLC, with optional Pest integration.",
   "type": "library",
   "license": "MIT",
   "authors": [
     {
-      "name": "Mohammed Alama",
-      "email": "mohammed@example.com"
+      "name": "Mohammed Alama"
     }
   ],
   "require": {
-    "php": "^8.2",
-    "symfony/console": "^6.0|^7.0",
-    "pestphp/pest": "^2.0"
+    "php": "^8.2"
   },
   "require-dev": {
-    "pestphp/pest-plugin-pest": "^2.0"
+    "laravel/pint": "^1.0",
+    "pestphp/pest": "^3.0|^4.0",
+    "phpstan/phpstan": "^2.0"
+  },
+  "suggest": {
+    "pestphp/pest": "Required to use the built-in Pest expectation helpers (expect($spec)->toVerify())."
   },
   "autoload": {
     "psr-4": {
       "TlaPlusPhp\\": "src/"
     },
     "files": [
-      "plugins/pest-plugin-tla/src/Autoload.php",
-      "plugins/pest-plugin-tla/src/Helpers.php"
+      "src/Pest/Autoload.php"
     ]
   },
   "autoload-dev": {
@@ -31,7 +32,20 @@
       "TlaPlusPhp\\Tests\\": "tests/"
     }
   },
+  "scripts": {
+    "test": "pest",
+    "analyse": "phpstan analyse",
+    "lint": "pint --test",
+    "check": [
+      "@lint",
+      "@analyse",
+      "@test"
+    ]
+  },
   "config": {
+    "allow-plugins": {
+      "pestphp/pest-plugin": true
+    },
     "optimize-autoloader": true,
     "sort-packages": true
   },

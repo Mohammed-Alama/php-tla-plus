@@ -108,6 +108,12 @@ final class StateHasher
             throw UnhashableStateException::unsupportedType('Closure');
         }
 
+        if ($value instanceof Set) {
+            $hashes = $value->elementHashes();
+
+            return 'SET' . count($hashes) . ':' . implode(',', $hashes);
+        }
+
         if ($value instanceof \UnitEnum) {
             return 'E' . (string) strlen($value::class) . ':' . $value::class
                 . ':' . (string) strlen($value->name) . ':' . $value->name;

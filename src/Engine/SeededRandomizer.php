@@ -5,10 +5,7 @@ declare(strict_types=1);
 namespace TlaPlusPhp\Engine;
 
 /**
- * A custom pseudo-random number generator based on a linear congruential generator (LCG).
- *
- * Accepts an integer seed so any sequence of randomized actions can be perfectly
- * replicated across runs — essential for deterministic model-checking traces.
+ * Deterministic linear congruential generator (LCG) for reproducible simulation traces.
  */
 final class SeededRandomizer
 {
@@ -16,27 +13,45 @@ final class SeededRandomizer
     private const INCREMENT = 1013904223;
     private const MODULUS = 4294967296; // 2^32
 
+    private int $seed;
     private int $state;
 
     public function __construct(int $seed = 0)
     {
-        $this->state = $this->normalize($seed);
+        $normalized = $this->normalize($seed);
+        $this->seed = $normalized;
+        $this->state = $normalized;
+    }
+
+    public function getSeed(): int
+    {
+        return $this->seed;
     }
 
     public function setSeed(int $seed): void
     {
-        $this->state = $this->normalize($seed);
+        $normalized = $this->normalize($seed);
+        $this->seed = $normalized;
+        $this->state = $normalized;
     }
 
+    /**
+     * Return a deterministic integer in [$min, $max) (or $min when $min === $max).
+     */
     public function nextInt(int $min = 0, int $max = PHP_INT_MAX): int
     {
+        if ($min > $max) {
+            throw new \InvalidArgumentException(sprintf('Minimum (%d) cannot exceed maximum (%d).', $min, $max));
+        }
+
         $this->state = (self::MULTIPLIER * $this->state + self::INCREMENT) % self::MODULUS;
 
         if ($min === $max) {
             return $min;
         }
 
-        $range = $max - $min;
+        $range = (float) $max - (float) $min;
+
         return $min + (int) (($this->state / self::MODULUS) * $range);
     }
 
@@ -48,19 +63,29 @@ final class SeededRandomizer
     }
 
     /**
-     * Pick one element from a non-empty list using the seeded generator.
+     * @template T
+     *
+     * @param array<int|string, T> $items
+     *
+     * @return T
      */
     public function pick(array $items): mixed
     {
-        if ([] === $items) {
+        if ($items === []) {
             throw new \InvalidArgumentException('Cannot pick from an empty list.');
         }
 
-        return $items[$this->nextInt(0, count($items))];
+        $values = array_values($items);
+
+        return $values[$this->nextInt(0, count($values))];
     }
 
     /**
-     * Shuffle a copy of the given array deterministically using Fisher-Yates.
+     * @template T
+     *
+     * @param array<int|string, T> $items
+     *
+     * @return list<T>
      */
     public function shuffle(array $items): array
     {
@@ -72,7 +97,7 @@ final class SeededRandomizer
             [$result[$i], $result[$j]] = [$result[$j], $result[$i]];
         }
 
-        return $result;
+        return array_values($result);
     }
 
     private function normalize(int $seed): int

@@ -43,6 +43,7 @@ final class StateHasherToArray
     public function __construct(
         private readonly string $id,
         private readonly int $count,
+        private readonly string $ephemeral = '',
     ) {}
 
     /** @return array<string, mixed> */
@@ -50,6 +51,40 @@ final class StateHasherToArray
     {
         return ['count' => $this->count, 'id' => $this->id];
     }
+}
+
+final class StateHasherPrivateToArray
+{
+    public function __construct(public readonly int $value) {}
+
+    /** @return array<string, mixed> */
+    private function toArray(): array
+    {
+        return ['value' => 0];
+    }
+}
+
+final class StateHasherParamToArray
+{
+    public function __construct(public readonly int $value) {}
+
+    /** @return array<string, mixed> */
+    public function toArray(int $flag): array
+    {
+        return ['value' => $flag];
+    }
+}
+
+final class StateHasherUninitialized
+{
+    public ?string $value;
+}
+
+final class StateHasherWithStatic
+{
+    public static int $counter = 1;
+
+    public function __construct(public readonly int $id) {}
 }
 
 test('StateHasher hashes scalars, negative zero, NaN, and infinity deterministically', function () {
@@ -70,7 +105,9 @@ test('StateHasher ignores associative key order while preserving list order and 
     expect($hasher->hash(['a' => 1, 'b' => 2]))->toBe($hasher->hash(['b' => 2, 'a' => 1]))
         ->and($hasher->hash([1, 2]))->not->toBe($hasher->hash([2, 1]))
         ->and($hasher->hash([1 => 'int', '01' => 'str']))->toBe($hasher->hash(['01' => 'str', 1 => 'int']))
-        ->and($hasher->hash([1 => 'a']))->not->toBe($hasher->hash(['01' => 'a']));
+        ->and($hasher->hash([1 => 'a']))->not->toBe($hasher->hash(['01' => 'a']))
+        ->and($hasher->serialize(['b' => 1, 10 => 'ten', 2 => 'two', 'a' => 0]))
+        ->toBe('A4:I2=S3:two,I10=S3:ten,S1:a=I0,S1:b=I1');
 });
 
 test('StateHasher handles enums, DateTimeInterface, toArray objects, and private inherited properties', function () {
@@ -82,10 +119,35 @@ test('StateHasher handles enums, DateTimeInterface, toArray objects, and private
 
     expect($hasher->hash(StateHasherStatus::Idle))->not->toBe($hasher->hash(StateHasherStatus::Active))
         ->and($hasher->hash(StateHasherRole::Admin))->toBe($hasher->hash(StateHasherRole::Admin))
+        ->and($hasher->hash(StateHasherRole::Admin))->not->toBe($hasher->hash(StateHasherRole::Member))
+        ->and($hasher->hash(StateHasherRole::Admin))->not->toBe($hasher->hash('admin'))
         ->and($hasher->hash($d1))->toBe($hasher->hash($d2))
         ->and($hasher->hash($d1))->not->toBe($hasher->hash($d3))
-        ->and($hasher->hash(new StateHasherToArray('x', 5)))->toBe($hasher->hash(new StateHasherToArray('x', 5)))
+        ->and($hasher->hash(new StateHasherToArray('x', 5, 'ephemeral-a')))
+        ->toBe($hasher->hash(new StateHasherToArray('x', 5, 'ephemeral-b')))
+        ->and($hasher->hash(new StateHasherPrivateToArray(1)))
+        ->not->toBe($hasher->hash(new StateHasherPrivateToArray(2)))
+        ->and($hasher->hash(new StateHasherParamToArray(1)))
+        ->not->toBe($hasher->hash(new StateHasherParamToArray(2)))
         ->and($hasher->hash(new StateHasherChild(1, 9)))->not->toBe($hasher->hash(new StateHasherChild(2, 9)));
+});
+
+test('StateHasher distinguishes uninitialized typed properties from null and skips static properties', function () {
+    $hasher = new StateHasher();
+
+    $uninitialized = new StateHasherUninitialized();
+    $initializedNull = new StateHasherUninitialized();
+    $initializedNull->value = null;
+
+    expect($hasher->hash($uninitialized))->toBeString()
+        ->and($hasher->hash($uninitialized))->not->toBe($hasher->hash($initializedNull));
+
+    StateHasherWithStatic::$counter = 1;
+    $withStatic = new StateHasherWithStatic(7);
+    $initialHash = $hasher->hash($withStatic);
+    StateHasherWithStatic::$counter = 99;
+
+    expect($hasher->hash($withStatic))->toBe($initialHash);
 });
 
 test('StateHasher allows shared DAG references and supports includeClassNames option', function () {

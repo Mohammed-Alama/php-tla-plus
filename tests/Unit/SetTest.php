@@ -70,10 +70,88 @@ test('Set supports nested sets, generators, distinct StateHasher tags, and rejec
         yield 'a';
     })();
 
+    $s1 = Set::of([1, 2]);
+
     expect($nested)->toHaveCount(2)
         ->and($nested->contains(Set::of([2, 1])))->toBeTrue()
         ->and(Set::of($generator)->toArray())->toBe(['a', 'b'])
         ->and($hasher->hash(Set::empty()))->not->toBe($hasher->hash([]))
         ->and($hasher->hash(Set::of([1, 2])))->not->toBe($hasher->hash([1, 2]))
-        ->and(fn() => Set::of([fn(): int => 1]))->toThrow(UnhashableStateException::class, 'Closure');
+        ->and(fn() => Set::of([fn(): int => 1]))->toThrow(UnhashableStateException::class, 'Closure')
+        ->and(fn() => $s1->add(fn(): int => 1))->toThrow(UnhashableStateException::class, 'Closure')
+        ->and(fn() => $s1->remove(fn(): int => 1))->toThrow(UnhashableStateException::class, 'Closure')
+        ->and(fn() => $s1->contains(fn(): int => 1))->toThrow(UnhashableStateException::class, 'Closure')
+        ->and(fn() => $s1->map(fn(int $n): \Closure => fn(): int => $n))->toThrow(UnhashableStateException::class, 'Closure');
+});
+
+test('Set equals is symmetric across differing hashers and empty set algebra holds', function () {
+    $s1 = Set::of([1, 2]);
+    $sSameCardDiff = Set::of([1, 3]);
+    $sDiffCard = Set::of([1, 2, 3]);
+    $empty = Set::empty();
+
+    expect($s1->equals($sSameCardDiff))->toBeFalse()
+        ->and($s1->equals($sDiffCard))->toBeFalse()
+        ->and($empty->union($s1)->equals($s1))->toBeTrue()
+        ->and($s1->union($empty)->equals($s1))->toBeTrue()
+        ->and($empty->intersect($s1)->isEmpty())->toBeTrue()
+        ->and($s1->intersect($empty)->isEmpty())->toBeTrue()
+        ->and($empty->diff($s1)->isEmpty())->toBeTrue()
+        ->and($s1->diff($empty)->equals($s1))->toBeTrue()
+        ->and($empty->isSubsetOf($s1))->toBeTrue()
+        ->and($empty->isSubsetOf($empty))->toBeTrue()
+        ->and($s1->isSubsetOf($empty))->toBeFalse();
+
+    $anonA = new class {
+        public int $x = 1;
+    };
+    $anonB = new class {
+        public int $x = 1;
+    };
+
+    $withClassNames = Set::of([$anonA], new StateHasher(includeClassNames: true));
+    $withoutClassNames = Set::of([$anonB], new StateHasher(includeClassNames: false));
+    $withSameA = Set::of([$anonA], new StateHasher(includeClassNames: false));
+
+    expect($withClassNames->equals($withoutClassNames))->toBeFalse()
+        ->and($withoutClassNames->equals($withClassNames))->toBeFalse()
+        ->and($withClassNames->equals($withSameA))->toBeTrue()
+        ->and($withSameA->equals($withClassNames))->toBeTrue()
+        ->and($withClassNames->union($withoutClassNames)->cardinality())->toBe(2)
+        ->and($withoutClassNames->union($withClassNames)->cardinality())->toBe(1);
+});
+
+test('StateHasher enforces includeClassNames, depthLimit, and cycle detection on Set contents', function () {
+    $anonA = new class {
+        public int $x = 1;
+    };
+    $anonB = new class {
+        public int $x = 1;
+    };
+
+    $noNamesHasher = new StateHasher(includeClassNames: false);
+    $withNamesHasher = new StateHasher(includeClassNames: true);
+
+    expect($noNamesHasher->hash(Set::of([$anonA])))->toBe($noNamesHasher->hash(Set::of([$anonB])))
+        ->and($noNamesHasher->hash(Set::of([$anonA, $anonB])))->toBe($noNamesHasher->hash(Set::of([$anonA])))
+        ->and($withNamesHasher->hash(Set::of([$anonA])))->not->toBe($withNamesHasher->hash(Set::of([$anonB])));
+
+    $zeroDepthHasher = new StateHasher(depthLimit: 0);
+    $oneDepthHasher = new StateHasher(depthLimit: 1);
+    $twoDepthHasher = new StateHasher(depthLimit: 2);
+    $sharedSet = Set::of([1, 2]);
+
+    expect($zeroDepthHasher->hash(Set::empty()))->toBeString()
+        ->and(fn() => $zeroDepthHasher->hash(Set::of([42])))->toThrow(UnhashableStateException::class, 'depth')
+        ->and($oneDepthHasher->hash(Set::of([42])))->toBeString()
+        ->and(fn() => $oneDepthHasher->hash(Set::of([Set::of([1])])))->toThrow(UnhashableStateException::class, 'depth')
+        ->and($twoDepthHasher->hash(Set::of([Set::of([1])])))->toBeString()
+        ->and($withNamesHasher->hash(['a' => $sharedSet, 'b' => $sharedSet]))
+        ->toBe($withNamesHasher->hash(['a' => Set::of([2, 1]), 'b' => Set::of([1, 2])]));
+
+    $node = new \stdClass();
+    $cycleSet = Set::of([$node]);
+    $node->back = $cycleSet;
+
+    expect(fn() => $withNamesHasher->hash($cycleSet))->toThrow(UnhashableStateException::class, 'circular');
 });

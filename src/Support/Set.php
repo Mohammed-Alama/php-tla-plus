@@ -104,11 +104,12 @@ final class Set implements \Countable, \IteratorAggregate
 
     public function union(self $other): self
     {
+        $sameHasher = $this->hasher == $other->hasher;
         $next = $this->elements;
-        foreach ($other->elements as $element) {
-            $hash = $this->hasher->hash($element);
-            if (! array_key_exists($hash, $next)) {
-                $next[$hash] = $element;
+        foreach ($other->elements as $hash => $element) {
+            $resolvedHash = $sameHasher ? $hash : $this->hasher->hash($element);
+            if (! array_key_exists($resolvedHash, $next)) {
+                $next[$resolvedHash] = $element;
             }
         }
 
@@ -117,9 +118,10 @@ final class Set implements \Countable, \IteratorAggregate
 
     public function intersect(self $other): self
     {
+        $sameHasher = $this->hasher == $other->hasher;
         $next = [];
         foreach ($this->elements as $hash => $element) {
-            if ($other->contains($element)) {
+            if ($this->otherContains($other, $hash, $element, $sameHasher)) {
                 $next[$hash] = $element;
             }
         }
@@ -129,9 +131,10 @@ final class Set implements \Countable, \IteratorAggregate
 
     public function diff(self $other): self
     {
+        $sameHasher = $this->hasher == $other->hasher;
         $next = [];
         foreach ($this->elements as $hash => $element) {
-            if (! $other->contains($element)) {
+            if (! $this->otherContains($other, $hash, $element, $sameHasher)) {
                 $next[$hash] = $element;
             }
         }
@@ -141,8 +144,9 @@ final class Set implements \Countable, \IteratorAggregate
 
     public function isSubsetOf(self $other): bool
     {
-        foreach ($this->elements as $element) {
-            if (! $other->contains($element)) {
+        $sameHasher = $this->hasher == $other->hasher;
+        foreach ($this->elements as $hash => $element) {
+            if (! $this->otherContains($other, $hash, $element, $sameHasher)) {
                 return false;
             }
         }
@@ -152,7 +156,9 @@ final class Set implements \Countable, \IteratorAggregate
 
     public function equals(self $other): bool
     {
-        return $this->cardinality() === $other->cardinality() && $this->isSubsetOf($other);
+        return $this->cardinality() === $other->cardinality()
+            && $this->isSubsetOf($other)
+            && $other->isSubsetOf($this);
     }
 
     public function filter(\Closure $predicate): self
@@ -223,5 +229,12 @@ final class Set implements \Countable, \IteratorAggregate
     public function getIterator(): \Traversable
     {
         return new \ArrayIterator($this->toArray());
+    }
+
+    private function otherContains(self $other, string $hash, mixed $element, bool $sameHasher): bool
+    {
+        return $sameHasher
+            ? array_key_exists($hash, $other->elements)
+            : $other->contains($element);
     }
 }

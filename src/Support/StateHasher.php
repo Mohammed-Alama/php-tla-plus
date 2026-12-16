@@ -109,9 +109,7 @@ final class StateHasher
         }
 
         if ($value instanceof Set) {
-            $hashes = $value->elementHashes();
-
-            return 'SET' . count($hashes) . ':' . implode(',', $hashes);
+            return $this->serializeSet($value, $depth, $activeObjectIds);
         }
 
         if ($value instanceof \UnitEnum) {
@@ -201,6 +199,34 @@ final class StateHasher
         }
 
         return $parts;
+    }
+
+    /**
+     * @param array<int, true> $activeObjectIds
+     */
+    private function serializeSet(Set $set, int $depth, array &$activeObjectIds): string
+    {
+        $id = spl_object_id($set);
+        if (isset($activeObjectIds[$id])) {
+            throw UnhashableStateException::circularReference($set::class);
+        }
+
+        $activeObjectIds[$id] = true;
+
+        try {
+            $unique = [];
+            foreach ($set->toArray() as $element) {
+                $token = $this->serializeValue($element, $depth + 1, $activeObjectIds);
+                $unique[$token] = $token;
+            }
+        } finally {
+            unset($activeObjectIds[$id]);
+        }
+
+        $serialized = array_values($unique);
+        sort($serialized, SORT_STRING);
+
+        return 'SET' . count($serialized) . ':' . implode(',', $serialized);
     }
 
     /**

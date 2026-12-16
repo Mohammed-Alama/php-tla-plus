@@ -9,6 +9,8 @@ namespace TlaPlusPhp\Support;
  */
 final class Sets
 {
+    private function __construct() {}
+
     /**
      * @param iterable<mixed> $set
      */
@@ -54,14 +56,7 @@ final class Sets
      */
     public static function filter(iterable $set, \Closure $predicate): array
     {
-        $result = [];
-        foreach ($set as $item) {
-            if ((bool) $predicate($item)) {
-                $result[] = $item;
-            }
-        }
-
-        return $result;
+        return Set::of($set)->filter($predicate)->toArray();
     }
 
     /**
@@ -121,15 +116,19 @@ final class Sets
             return [];
         }
 
-        /** @var list<list<mixed>> $tuples */
-        $tuples = [[]];
-
+        $materialized = [];
         foreach ($sets as $set) {
-            $items = is_array($set) ? array_values($set) : iterator_to_array($set, false);
+            $items = Set::of($set)->toArray();
             if ($items === []) {
                 return [];
             }
+            $materialized[] = $items;
+        }
 
+        /** @var list<list<mixed>> $tuples */
+        $tuples = [[]];
+
+        foreach ($materialized as $items) {
             $expanded = [];
             foreach ($tuples as $tuple) {
                 foreach ($items as $item) {

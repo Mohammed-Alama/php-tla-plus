@@ -66,9 +66,10 @@ final class Sets
      */
     public static function union(iterable ...$sets): array
     {
-        $combined = Set::empty();
+        $hasher = new StateHasher();
+        $combined = Set::empty($hasher);
         foreach ($sets as $set) {
-            $combined = $combined->union(Set::of($set));
+            $combined = $combined->union(Set::of($set, $hasher));
         }
 
         return $combined->toArray();

@@ -214,7 +214,7 @@ final class Set implements \Countable, \IteratorAggregate
     }
 
     /**
-     * Return canonical sorted element hashes for order-independent serialization.
+     * Return sorted element hashes computed by this set's hasher.
      *
      * @return list<string>
      */

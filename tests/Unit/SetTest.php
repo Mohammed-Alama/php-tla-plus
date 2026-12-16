@@ -19,10 +19,16 @@ test('Set deduplicates complex elements by content and hashes order-independentl
         ['id' => 1, 'role' => 'writer'],
     ]);
 
+    $hashes = Set::of(['b', 'a'])->elementHashes();
+    $expectedHashes = [$hasher->hash('a'), $hasher->hash('b')];
+    sort($expectedHashes, SORT_STRING);
+
     expect($a)->toHaveCount(2)
         ->and($a->cardinality())->toBe(2)
         ->and($a->equals($b))->toBeTrue()
         ->and($hasher->hash($a))->toBe($hasher->hash($b))
+        ->and($hashes)->toBe(Set::of(['a', 'b'])->elementHashes())
+        ->and($hashes)->toBe($expectedHashes)
         ->and($a->contains(['role' => 'reader', 'id' => 2]))->toBeTrue()
         ->and($a->contains(['id' => 3]))->toBeFalse();
 });

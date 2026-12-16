@@ -11,10 +11,12 @@ test('Sets quantifiers and set comprehension work on iterables', function () {
 
     expect(Sets::exists($items, fn(int $n): bool => $n > 3))->toBeTrue()
         ->and(Sets::exists($items, fn(int $n): bool => $n > 10))->toBeFalse()
+        ->and(Sets::exists([], fn(): bool => true))->toBeFalse()
         ->and(Sets::forall($items, fn(int $n): bool => $n > 0))->toBeTrue()
         ->and(Sets::forall($items, fn(int $n): bool => $n < 3))->toBeFalse()
         ->and(Sets::forall([], fn(): bool => false))->toBeTrue()
-        ->and(Sets::filter($items, fn(int $n): bool => $n % 2 === 0))->toBe([2, 4]);
+        ->and(Sets::filter($items, fn(int $n): bool => $n % 2 === 0))->toBe([2, 4])
+        ->and(Sets::filter([], fn(): bool => true))->toBe([]);
 });
 
 test('Sets quantifiers short-circuit evaluation', function () {

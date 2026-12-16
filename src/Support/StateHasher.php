@@ -16,6 +16,23 @@ use TlaPlusPhp\Exception\UnhashableStateException;
  */
 final class StateHasher
 {
+    /** @var list<class-string> */
+    private const OPAQUE_INTERNAL_CLASSES = [
+        \Generator::class,
+        \Fiber::class,
+        \WeakMap::class,
+        \WeakReference::class,
+        \SplObjectStorage::class,
+        \ArrayObject::class,
+        \ArrayIterator::class,
+        \SplDoublyLinkedList::class,
+        \SplFixedArray::class,
+        \SplHeap::class,
+        \SplPriorityQueue::class,
+        \Random\Randomizer::class,
+        \GMP::class,
+    ];
+
     public function __construct(
         private readonly bool $includeClassNames = true,
         private readonly int $depthLimit = 64,
@@ -80,16 +97,30 @@ final class StateHasher
         }
 
         if ($value instanceof \UnitEnum) {
-            return 'E' . $value::class . '::' . $value->name;
+            return 'E' . (string) strlen($value::class) . ':' . $value::class
+                . ':' . (string) strlen($value->name) . ':' . $value->name;
         }
 
         if ($value instanceof \DateTimeInterface) {
+            $tzName = $value->getTimezone()->getName();
+
             return 'DT' . (string) strlen($value::class) . ':' . $value::class
                 . ':' . $value->format('Y-m-d\TH:i:s.uP')
-                . ':' . $value->getTimezone()->getName();
+                . ':' . (string) strlen($tzName) . ':' . $tzName;
+        }
+
+        if ($value instanceof \DateTimeZone) {
+            $name = $value->getName();
+
+            return 'TZ' . (string) strlen($value::class) . ':' . $value::class
+                . ':' . (string) strlen($name) . ':' . $name;
         }
 
         if (is_object($value)) {
+            if ($this->isOpaqueInternalObject($value)) {
+                throw UnhashableStateException::unsupportedType($value::class);
+            }
+
             return $this->serializeObject($value, $depth, $activeObjectIds);
         }
 
@@ -168,15 +199,9 @@ final class StateHasher
 
         try {
             $toArrayProperties = $this->extractToArray($object);
-            if ($toArrayProperties !== null) {
-                $parts = $this->serializeSortedEntries($toArrayProperties, $depth, $activeObjectIds);
-            } else {
-                if ($this->isOpaqueInternalObject($object)) {
-                    throw UnhashableStateException::unsupportedType($object::class);
-                }
-
-                $parts = $this->serializeReflectedProperties($object, $depth, $activeObjectIds);
-            }
+            $parts = $toArrayProperties !== null
+                ? $this->serializeSortedEntries($toArrayProperties, $depth, $activeObjectIds)
+                : $this->serializeReflectedProperties($object, $depth, $activeObjectIds);
         } finally {
             unset($activeObjectIds[$id]);
         }
@@ -188,13 +213,13 @@ final class StateHasher
 
     private function isOpaqueInternalObject(object $object): bool
     {
-        return $object instanceof \Generator
-            || $object instanceof \Fiber
-            || $object instanceof \WeakMap
-            || $object instanceof \WeakReference
-            || $object instanceof \SplObjectStorage
-            || $object instanceof \ArrayObject
-            || $object instanceof \ArrayIterator;
+        foreach (self::OPAQUE_INTERNAL_CLASSES as $class) {
+            if (class_exists($class, false) && $object instanceof $class) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

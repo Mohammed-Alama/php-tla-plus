@@ -30,7 +30,19 @@ final class StateHasher
         \SplHeap::class,
         \SplPriorityQueue::class,
         \Random\Randomizer::class,
+        \Random\Engine::class,
         \GMP::class,
+        \SplFileInfo::class,
+        \IteratorIterator::class,
+        \MultipleIterator::class,
+        \RecursiveIteratorIterator::class,
+        \HashContext::class,
+        \SimpleXMLElement::class,
+        \DOMNode::class,
+        \PDO::class,
+        \PDOStatement::class,
+        \CurlHandle::class,
+        \Socket::class,
     ];
 
     public function __construct(
@@ -214,7 +226,7 @@ final class StateHasher
     private function isOpaqueInternalObject(object $object): bool
     {
         foreach (self::OPAQUE_INTERNAL_CLASSES as $class) {
-            if (class_exists($class, false) && $object instanceof $class) {
+            if ((class_exists($class, false) || interface_exists($class, false)) && $object instanceof $class) {
                 return true;
             }
         }

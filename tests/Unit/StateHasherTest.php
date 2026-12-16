@@ -175,6 +175,7 @@ test('StateHasher handles enums, DateTimeInterface, toArray objects, and private
         ->and($hasher->hash($m1))->not->toBe($hasher->hash($d1))
         ->and($hasher->hash(new \DateTimeZone('UTC')))->toBe($hasher->hash(new \DateTimeZone('UTC')))
         ->and($hasher->hash(new \DateTimeZone('UTC')))->not->toBe($hasher->hash(new \DateTimeZone('Europe/London')))
+        ->and($hasher->serialize(new \DateTimeZone('UTC')))->toBe('TZ12:DateTimeZone:3:UTC')
         ->and($hasher->serialize($d1))->toStartWith('DT17:DateTimeImmutable:')
         ->and($hasher->hash(new StateHasherToArray('x', 5, 'ephemeral-a')))
         ->toBe($hasher->hash(new StateHasherToArray('x', 5, 'ephemeral-b')))
@@ -330,6 +331,12 @@ test('StateHasher throws UnhashableStateException on cycles, closures, resources
     $splMinHeap = new \SplMinHeap();
     $splPriority = new \SplPriorityQueue();
     $randomizer = new \Random\Randomizer();
+    $splFileInfo = new \SplFileInfo(__FILE__);
+    $iteratorIter = new \IteratorIterator(new \EmptyIterator());
+    $multipleIter = new \MultipleIterator();
+    $recursiveIter = new \RecursiveIteratorIterator(new \RecursiveArrayIterator([]));
+    $randomEngine = new \Random\Engine\Mt19937(1);
+    $hashContext = hash_init('sha256');
 
     expect(fn() => $hasher->hash($generator))->toThrow(UnhashableStateException::class, 'Generator')
         ->and(fn() => $hasher->hash($fiber))->toThrow(UnhashableStateException::class, 'Fiber')
@@ -343,6 +350,12 @@ test('StateHasher throws UnhashableStateException on cycles, closures, resources
         ->and(fn() => $hasher->hash($splMinHeap))->toThrow(UnhashableStateException::class, 'SplMinHeap')
         ->and(fn() => $hasher->hash($splPriority))->toThrow(UnhashableStateException::class, 'SplPriorityQueue')
         ->and(fn() => $hasher->hash($randomizer))->toThrow(UnhashableStateException::class, 'Random\\Randomizer')
+        ->and(fn() => $hasher->hash($splFileInfo))->toThrow(UnhashableStateException::class, 'SplFileInfo')
+        ->and(fn() => $hasher->hash($iteratorIter))->toThrow(UnhashableStateException::class, 'IteratorIterator')
+        ->and(fn() => $hasher->hash($multipleIter))->toThrow(UnhashableStateException::class, 'MultipleIterator')
+        ->and(fn() => $hasher->hash($recursiveIter))->toThrow(UnhashableStateException::class, 'RecursiveIteratorIterator')
+        ->and(fn() => $hasher->hash($randomEngine))->toThrow(UnhashableStateException::class, 'Random\\Engine\\Mt19937')
+        ->and(fn() => $hasher->hash($hashContext))->toThrow(UnhashableStateException::class, 'HashContext')
         ->and(fn() => new StateHasher(depthLimit: -1))->toThrow(\InvalidArgumentException::class);
 
     if (class_exists(\GMP::class)) {

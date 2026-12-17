@@ -13,14 +13,16 @@ final class SeededRandomizer
     private const INCREMENT = 1013904223;
     private const MODULUS = 4294967296; // 2^32
 
-    private int $seed;
-    private int $state;
+    private int $seed = 0;
+    private int $state = 0;
 
     public function __construct(int $seed = 0)
     {
-        $normalized = $this->normalize($seed);
-        $this->seed = $normalized;
-        $this->state = $normalized;
+        if (PHP_INT_SIZE < 8) {
+            throw new \RuntimeException('SeededRandomizer requires 64-bit PHP.');
+        }
+
+        $this->setSeed($seed);
     }
 
     public function getSeed(): int
@@ -37,6 +39,8 @@ final class SeededRandomizer
 
     /**
      * Return a deterministic integer in [$min, $max) (or $min when $min === $max).
+     *
+     * Note: The 32-bit LCG state space yields at most 2^32 distinct outputs.
      */
     public function nextInt(int $min = 0, int $max = PHP_INT_MAX): int
     {
@@ -44,22 +48,40 @@ final class SeededRandomizer
             throw new \InvalidArgumentException(sprintf('Minimum (%d) cannot exceed maximum (%d).', $min, $max));
         }
 
-        $this->state = (self::MULTIPLIER * $this->state + self::INCREMENT) % self::MODULUS;
-
         if ($min === $max) {
             return $min;
         }
 
-        $range = (float) $max - (float) $min;
+        $state = $this->advanceState();
 
-        return $min + (int) (($this->state / self::MODULUS) * $range);
+        $minLo = $min & 0xFFFFFFFF;
+        $maxLo = $max & 0xFFFFFFFF;
+        $borrow = $maxLo < $minLo ? 1 : 0;
+        $spanLo = ($maxLo - $minLo) & 0xFFFFFFFF;
+        $spanHi = ($max >> 32) - ($min >> 32) - $borrow;
+
+        $p1 = $state * ($spanLo >> 16);
+        $p0 = $state * ($spanLo & 0xFFFF);
+        $lowTerm = ($p1 + ($p0 >> 16)) >> 16;
+
+        $t = ($state * ($spanHi & 0xFFFF)) + $lowTerm;
+        $u = ($state * ($spanHi >> 16)) + ($t >> 16);
+        $offsetLo = (($u & 0xFFFF) << 16) | ($t & 0xFFFF);
+        $offsetHi = $u >> 16;
+
+        $sumLo = $minLo + $offsetLo;
+        $resLo = $sumLo & 0xFFFFFFFF;
+        $resHi = ($min >> 32) + $offsetHi + ($sumLo >> 32);
+
+        return ($resHi << 32) | $resLo;
     }
 
+    /**
+     * Return a deterministic float in [0.0, 1.0).
+     */
     public function nextFloat(): float
     {
-        $this->state = (self::MULTIPLIER * $this->state + self::INCREMENT) % self::MODULUS;
-
-        return $this->state / self::MODULUS;
+        return $this->advanceState() / self::MODULUS;
     }
 
     /**
@@ -72,7 +94,7 @@ final class SeededRandomizer
     public function pick(array $items): mixed
     {
         if ($items === []) {
-            throw new \InvalidArgumentException('Cannot pick from an empty list.');
+            throw new \InvalidArgumentException('Cannot pick from an empty array.');
         }
 
         $values = array_values($items);
@@ -98,6 +120,13 @@ final class SeededRandomizer
         }
 
         return array_values($result);
+    }
+
+    private function advanceState(): int
+    {
+        $this->state = (self::MULTIPLIER * $this->state + self::INCREMENT) % self::MODULUS;
+
+        return $this->state;
     }
 
     private function normalize(int $seed): int

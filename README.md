@@ -1,109 +1,136 @@
 # tla-plus-php
 
-A PHP package bridging formal verification concepts (inspired by TLA+ and the TLC model checker) with elegant PHP development.
+A zero-dependency PHP 8.2+ safety model checker inspired by **TLA+** and **TLC**, with optional **Pest** integration.
 
-Features:
-
-* A lightweight **in-memory State-Machine Model Checker** engine
-* A **deterministic trace engine** with strict state deduplication
-* A **TLA+-styled Counterexample Error Trace** printer
-* A **pseudo-random SeededRandomizer** for replicable randomized exploration
-* A **native Pest PHP testing integration** with fluent DSL helpers (`modelCheck()`, `invariant()`, `action()`)
-* A **Symfony Console command wrapper** for the Java-based `tlc.jar` tool
-
-## Directory Structure
-
-```
-tla-plus-php/
-├── src/
-│   ├── Engine/
-│   │   ├── ModelChecker.php
-│   │   ├── StateSpaceExplorer.php
-│   │   └── SeededRandomizer.php
-│   ├── Trace/
-│   │   ├── ExecutionTrace.php
-│   │   ├── InvariantViolationException.php
-│   │   └── TracePrinter.php
-│   ├── Console/
-│   │   └── TlcWrapperCommand.php
-│   └── Support/
-│       └── StateHasher.php
-├── plugins/
-│   └── pest-plugin-tla/
-│       └── src/
-│           ├── Autoload.php
-│           └── Helpers.php
-├── composer.json
-└── README.md
-```
+Write formal state-machine specifications in plain PHP, exhaustively explore every reachable state (BFS or DFS) or run deterministic seeded simulations, and get minimal shortest-path counterexamples whenever an invariant, two-state action property, or deadlock check fails.
 
 ## Installation
 
 ```bash
-composer require mohammedalama/tla-plus-php
+composer require --dev mohammedalama/tla-plus-php
 ```
 
-## Usage
+> **Note:** `tla-plus-php` has **zero runtime dependencies** (`php: ^8.2` only). When `pestphp/pest` (`^3.0|^4.0`) is installed, custom Pest expectations (`expect($spec)->toVerify()`) register automatically.
 
-### Model Checker with Pest
+## Quick Start
 
-The Pest plugin exposes global helpers that register actions and invariants against a `ModelChecker`, then run a state-space exploration:
+### Define a Specification & Verify with Pest
 
 ```php
-use function TlaPlusPhp\PestPlugin\{modelCheck, invariant, action};
+use TlaPlusPhp\Specification\Specification;
 
-test('distributed counter never goes negative', function () {
-    modelCheck(
-        initialState: ['counter' => 0, 'nodes' => ['A', 'B']],
-        configure: function (ModelChecker $checker) {
-            $checker->registerAction('increment', fn (array $state, string $node) => [
-                'counter' => $state['counter'] + 1,
-                'nodes' => $state['nodes'],
-            ]);
-
-            $checker->registerAction('decrement', fn (array $state, string $node) => [
-                'counter' => $state['counter'] - 1,
-                'nodes' => $state['nodes'],
-            ]);
-
-            invariant('counter-non-negative', fn (array $state): bool => $state['counter'] >= 0);
-        },
-        run: function (array $state, ExecutionTrace $trace) {
-            // Each exploration step runs here
-        },
+$spec = Specification::define()
+    ->init(['counter' => 0])
+    ->action(
+        'increment',
+        fn (array $s): array => ['counter' => $s['counter'] + 1],
+        guard: fn (array $s): bool => $s['counter'] < 3,
+    )
+    ->action(
+        'decrement',
+        fn (array $s): array => ['counter' => $s['counter'] - 1],
+        guard: fn (array $s): bool => $s['counter'] > 0,
+    )
+    ->invariant('non-negative', fn (array $s): bool => $s['counter'] >= 0)
+    ->actionProperty(
+        'bounded-step',
+        fn (array $before, array $after): bool => abs($after['counter'] - $before['counter']) === 1,
     );
+
+test('counter specification verifies exhaustively', function () use ($spec) {
+    expect($spec)->toVerify(exhaustive: true);
 });
 ```
 
-### Deterministic Seeded Randomization
+### Pure PHP / PHPUnit Usage
 
 ```php
-$randomizer = new SeededRandomizer(seed: 42);
+use TlaPlusPhp\Engine\ModelChecker;
 
-$randomizer->nextInt(0, 100);   // reproducible
-$randomizer->pick(['a', 'b', 'c']);
-$randomizer->shuffle([1, 2, 3]);
+$result = ModelChecker::bfs($spec)->check();
+
+$result->status();               // CheckStatus::Verified | Bounded | Violated
+$result->distinctStates();       // Number of unique reachable states explored
+$result->actionCoverage();       // Per-action firing counts
+$result->unfiredActions();       // Actions whose guards never became true
+$result->counterexample();       // Shortest Counterexample Trace on violation
+
+// Or throw typed VerificationFailedException (with formatted trace) on failure:
+ModelChecker::bfs($spec)->verify(exhaustive: true);
 ```
 
-Because the generator is seeded, the same seed produces the same action sequence — essential for reproducing counterexamples.
+### Parameterized Actions (`\E x \in S`), Sets & Quantifiers
 
-### State Deduplication
+```php
+use TlaPlusPhp\Specification\Specification;
+use TlaPlusPhp\Support\Set;
+use TlaPlusPhp\Support\Sets;
 
-`StateSpaceExplorer` hashes every visited state (using `StateHasher`, which handles scalars, nested arrays, and objects) and skips already-seen states, preventing infinite cycles during exploration.
+$mutex = Specification::define()
+    ->init(['P1' => 'idle', 'P2' => 'idle'])
+    ->action(
+        'request',
+        fn (array $s, string $p): array => array_merge($s, [$p => 'waiting']),
+        guard: fn (array $s, string $p): bool => $s[$p] === 'idle',
+        over: ['P1', 'P2'],
+    )
+    ->action(
+        'enter',
+        fn (array $s, string $p): array => array_merge($s, [$p => 'critical']),
+        guard: fn (array $s, string $p): bool => $s[$p] === 'waiting'
+            && Sets::forall(['P1', 'P2'], fn (string $q): bool => $q === $p || $s[$q] !== 'critical'),
+        over: ['P1', 'P2'],
+    )
+    ->action(
+        'release',
+        fn (array $s, string $p): array => array_merge($s, [$p => 'idle']),
+        guard: fn (array $s, string $p): bool => $s[$p] === 'critical',
+        over: ['P1', 'P2'],
+    )
+    ->invariant('mutex', fn (array $s): bool => ! ($s['P1'] === 'critical' && $s['P2'] === 'critical'));
+```
 
-### TLC Wrapper
+Use `Set::of(['A', 'B'])` when storing unordered mathematical sets inside state so `{'A', 'B'}` and `{'B', 'A'}` hash identically.
 
-The `TlcWrapperCommand` runs the official Java `tlc.jar` on raw `.tla` files:
+### Reachability Witnesses, Simulation, Constraints & Replay
+
+```php
+use TlaPlusPhp\Engine\ModelChecker;
+
+// Find the shortest Trace reaching a target state:
+$witness = ModelChecker::bfs($spec)->findWitness(fn (array $s): bool => $s['counter'] === 3);
+
+// Seeded simulation for large state spaces (reproducible via seed):
+$sim = ModelChecker::simulate($spec, seed: 42, runs: 100, maxDepth: 50)->check();
+
+// Deterministically replay a recorded counterexample or explicit step sequence:
+$trace = $witness->trace();
+if ($trace !== null) {
+    $replay = ModelChecker::bfs($spec)->replay($trace);
+}
+```
+
+Pest expectations also include `toReach()`, `toViolateInvariant()`, `toViolateActionProperty()`, and `toDeadlock()`.
+
+### Deadlock Semantics, Constraints & State Views
+
+- **Deadlock checking**: enabled by default. Opt out globally with `->allowDeadlock()` or mark valid end states with `->terminal(fn (array $s): bool => ...)`.
+- **State constraints**: `->constraint('bound', fn (array $s): bool => ...)` prunes out-of-range states without treating them as violations.
+- **State views**: `->view(fn (array $s): mixed => ...)` projects which fields define state identity during deduplication.
+
+## Scope & Roadmap
+
+- **v0.1.0-alpha.1**: Safety model checking (invariants, two-state action properties, deadlock detection), BFS/DFS/Simulation, witness search, deterministic replay, immutable `Set` & `Sets` helpers, mutation detection, optional Pest expectations.
+- **Planned (v0.2.0+)**: Temporal liveness (`◇`, `□◇`), Weak/Strong Fairness, SCC/lasso cycle detection, and trace export formats (see `docs/roadmap/`).
+
+## Quality Checks
 
 ```bash
-php bin/console tlc:run path/to/spec.tla \
-    --tlc-version=2.15 \
-    --workers=4 \
-    --depth=20 \
-    --config=path/to/model.cfg
+composer lint     # Laravel Pint formatting check
+composer analyse  # PHPStan level 8 static analysis
+composer test     # Pest unit and integration test suite
+composer check    # Run all checks
 ```
-
-It downloads `tlc.jar` automatically if a local copy is not provided, streams `stdout`/`stderr` in real time, and surfaces the exit status.
 
 ## License
 

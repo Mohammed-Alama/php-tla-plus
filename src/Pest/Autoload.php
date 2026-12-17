@@ -2,4 +2,8 @@
 
 declare(strict_types=1);
 
-// Pest expectations are registered here when optional Pest support is installed.
+use TlaPlusPhp\Pest\PestIntegration;
+
+if (class_exists(\Pest\Expectation::class)) {
+    PestIntegration::register();
+}

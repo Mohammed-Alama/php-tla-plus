@@ -24,6 +24,28 @@ test('ModelChecker::dfs verifies specs and catches violations', function () {
 
     expect($result->status())->toBe(CheckStatus::Verified)
         ->and($result->distinctStates())->toBe(4);
+
+    $buggy = Specification::define()
+        ->init(['x' => 0])
+        ->action('inc', fn(array $s): array => ['x' => $s['x'] + 1])
+        ->invariant('under-3', fn(array $s): bool => $s['x'] < 3);
+
+    $violated = ModelChecker::dfs($buggy)->check();
+    expect($violated->isViolated())->toBeTrue()
+        ->and($violated->counterexample()?->kind)->toBe(ViolationKind::InvariantViolation)
+        ->and($violated->counterexample()?->violatedProperties)->toBe(['under-3']);
+
+    $unbounded = Specification::define()
+        ->init(['x' => 0])
+        ->action('inc', fn(array $s): array => ['x' => $s['x'] + 1]);
+
+    $depthBounded = ModelChecker::dfs($unbounded)->maxDepth(2)->check();
+    expect($depthBounded->status())->toBe(CheckStatus::Bounded)
+        ->and($depthBounded->maxDepthReached())->toBe(2);
+
+    $stateBounded = ModelChecker::dfs($unbounded)->maxDepth(100)->maxStates(3)->check();
+    expect($stateBounded->status())->toBe(CheckStatus::Bounded)
+        ->and($stateBounded->distinctStates())->toBe(3);
 });
 
 test('ModelChecker::simulate runs deterministic seeded walks and always returns Bounded when passing', function () {
@@ -105,6 +127,16 @@ test('ModelChecker::replay validates traces and step arrays against specificatio
     $disabledGuard = ModelChecker::bfs($spec)->replay([['add', [2]], ['add', [2]], ['add', [2]]]);
     expect($disabledGuard->isViolated())->toBeTrue()
         ->and($disabledGuard->counterexample()?->kind)->toBe(ViolationKind::ExecutionError);
+
+    $propSpec = Specification::define()
+        ->init(['x' => 2])
+        ->action('dec', fn(array $s): array => ['x' => $s['x'] - 1])
+        ->actionProperty('non-decreasing', fn(array $b, array $a): bool => $a['x'] >= $b['x']);
+
+    $propViolation = ModelChecker::bfs($propSpec)->replay([['action' => 'dec', 'args' => []]]);
+    expect($propViolation->isViolated())->toBeTrue()
+        ->and($propViolation->counterexample()?->kind)->toBe(ViolationKind::ActionPropertyViolation)
+        ->and($propViolation->counterexample()?->violatedProperties)->toBe(['non-decreasing']);
 });
 
 test('ModelChecker rejects specifications without initial states', function () {

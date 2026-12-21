@@ -166,12 +166,21 @@ final class TracePrinter
         $fields = [];
         for ($rc = new \ReflectionObject($state); $rc !== false; $rc = $rc->getParentClass()) {
             foreach ($rc->getProperties() as $property) {
-                if ($property->isStatic()) {
+                if ($property->isStatic() || ! $property->isInitialized($state)) {
                     continue;
                 }
-                $key = $property->getName();
-                if (! array_key_exists($key, $fields) && $property->isInitialized($state)) {
-                    $fields[$key] = $property->getValue($state);
+
+                $name = $property->getName();
+                if (! array_key_exists($name, $fields)) {
+                    $fields[$name] = $property->getValue($state);
+                    continue;
+                }
+
+                if ($property->isPrivate()) {
+                    $qualified = $property->getDeclaringClass()->getName() . '::' . $name;
+                    if (! array_key_exists($qualified, $fields)) {
+                        $fields[$qualified] = $property->getValue($state);
+                    }
                 }
             }
         }

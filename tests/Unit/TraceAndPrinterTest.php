@@ -27,6 +27,27 @@ final class StaticToArrayDto
     }
 }
 
+class PrinterParentState
+{
+    private int $secret;
+
+    public function __construct(int $secret)
+    {
+        $this->secret = $secret;
+    }
+}
+
+final class PrinterChildState extends PrinterParentState
+{
+    private int $secret;
+
+    public function __construct(int $parentSecret, int $childSecret)
+    {
+        parent::__construct($parentSecret);
+        $this->secret = $childSecret;
+    }
+}
+
 test('Step formats parameterized action labels cleanly and Trace tracks states including failed steps', function () {
     $s0 = ['counter' => 0, 'actors' => Set::of(['A'])];
     $s1 = ['counter' => 1, 'actors' => Set::of(['A', 'B'])];
@@ -59,7 +80,7 @@ test('Step formats parameterized action labels cleanly and Trace tracks states i
 });
 
 test('TracePrinter prints traces and counterexamples with field diffs, seeds, static toArray guard, depth guard, and unhashable diff fallback', function () {
-    $s0 = ['balance' => 100, 'status' => 'open', 'sparse' => [2 => 'first']];
+    $s0 = ['balance' => 100, 'status' => 'open', 'temp' => 'drop-me', 'sparse' => [2 => 'first']];
     $s1 = ['balance' => -10, 'status' => 'overdrawn', 'flag' => true, 'sparse' => [2 => 'second']];
 
     $trace = new Trace($s0, [new Step('withdraw', [110], $s0, $s1)]);
@@ -70,6 +91,7 @@ test('TracePrinter prints traces and counterexamples with field diffs, seeds, st
         ->and($traceOut)->toContain('STEP 1: withdraw(110)')
         ->and($traceOut)->toContain('~ balance: 100 -> -10')
         ->and($traceOut)->toContain('+ flag: true')
+        ->and($traceOut)->toContain("- temp: 'drop-me'")
         ->and($traceOut)->toContain("2 => 'second'");
 
     $ceInv = new Counterexample(ViolationKind::InvariantViolation, $trace, ['non-negative'], seed: 42);
@@ -77,6 +99,14 @@ test('TracePrinter prints traces and counterexamples with field diffs, seeds, st
     expect($invOut)->toContain('TLA+ COUNTEREXAMPLE')
         ->and($invOut)->toContain('non-negative')
         ->and($invOut)->toContain('Seed: 42');
+
+    $ceActionProp = new Counterexample(ViolationKind::ActionPropertyViolation, $trace, ['monotonic']);
+    expect($printer->printCounterexample($ceActionProp))
+        ->toContain('Action property violation (monotonic) at step 1');
+
+    $ceDeadlock = new Counterexample(ViolationKind::Deadlock, $trace);
+    expect($printer->printCounterexample($ceDeadlock))
+        ->toContain('Deadlock reached after 1 step(s)');
 
     $errTrace = new Trace($s0, [new Step('boom', [], $s0, null, failed: true)]);
     $ceErr = new Counterexample(ViolationKind::ExecutionError, $errTrace, [], new \RuntimeException('boom failure'));
@@ -103,4 +133,9 @@ test('TracePrinter prints traces and counterexamples with field diffs, seeds, st
     }
     $deepTrace = new Trace($deepState, []);
     expect($printer->printTrace($deepTrace))->toContain('...');
+
+    $shadowedFrom = new PrinterChildState(1, 10);
+    $shadowedTo = new PrinterChildState(2, 10);
+    $shadowedTrace = new Trace($shadowedFrom, [new Step('mutateParent', [], $shadowedFrom, $shadowedTo)]);
+    expect($printer->printTrace($shadowedTrace))->toContain('~ PrinterParentState::secret: 1 -> 2');
 });

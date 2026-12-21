@@ -170,4 +170,9 @@ test('BfsEngine::findWitness locates shortest reachable target trace and handles
     expect($missing->found())->toBeFalse()
         ->and($missing->status())->toBe(CheckStatus::Verified)
         ->and($missing->trace())->toBeNull();
+
+    $boundedMissing = (new BfsEngine())->findWitness($spec, fn(array $s): bool => $s['x'] === 5, new CheckOptions(maxDepth: 1));
+    expect($boundedMissing->found())->toBeFalse()
+        ->and($boundedMissing->status())->toBe(CheckStatus::Bounded)
+        ->and($boundedMissing->trace())->toBeNull();
 });

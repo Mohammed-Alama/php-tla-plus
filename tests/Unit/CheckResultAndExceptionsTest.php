@@ -86,7 +86,9 @@ test('Verification exceptions carry CheckResult, Counterexample, and formatted t
     $cause = new \RuntimeException('root cause');
     $errCe = new Counterexample(ViolationKind::ExecutionError, $trace, [], $cause);
     $errEx = new VerificationFailedException(new CheckResult(CheckStatus::Violated, $errCe, 1, 1, 1, []));
-    expect($errEx->getPrevious())->toBe($cause);
+    expect($errEx->getPrevious())->toBe($cause)
+        ->and($errCe->exception())->toBe($cause)
+        ->and($invCe->exception())->toBeNull();
 
     $boundedEx = new VerificationFailedException(new CheckResult(CheckStatus::Bounded, null, 5, 5, 5, []));
     expect($boundedEx->getMessage())->toContain('bounded');

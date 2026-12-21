@@ -25,6 +25,11 @@ final readonly class Counterexample
         $this->violatedProperties = array_values($violatedProperties);
     }
 
+    public function exception(): ?\Throwable
+    {
+        return $this->exception;
+    }
+
     public function summary(): string
     {
         return match ($this->kind) {

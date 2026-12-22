@@ -7,7 +7,7 @@ Write formal state-machine specifications in plain PHP, exhaustively explore eve
 ## Installation
 
 ```bash
-composer require --dev mohammedalama/tla-plus-php
+composer require --dev "mohammedalama/tla-plus-php:^0.1@alpha"
 ```
 
 > **Note:** `tla-plus-php` has **zero runtime dependencies** (`php: ^8.2` only). When `pestphp/pest` (`^3.0|^4.0|^5.0`) is installed, custom Pest expectations (`expect($spec)->toVerify()`) register automatically.

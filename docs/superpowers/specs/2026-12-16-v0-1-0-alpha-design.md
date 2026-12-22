@@ -264,7 +264,7 @@ Immutable fluent option overrides (each returns a cloned `ModelChecker`):
 
 ## 7. Optional Pest Integration (`TlaPlusPhp\Pest`)
 
-`composer.json` registers `src/Pest/Autoload.php` in `autoload.files`. `Autoload.php` checks `class_exists(\Pest\Expectation::class)` (and `function_exists('expect')`) before invoking `PestIntegration::register()`, making it a safe no-op for PHPUnit-only or non-test PHP applications.
+`composer.json` registers `src/Pest/Autoload.php` in `autoload.files`. `Autoload.php` checks `class_exists(\Pest\Expectation::class)` before invoking `PestIntegration::register()`, making it a safe no-op for PHPUnit-only or non-test PHP applications. Do **not** additionally gate on `function_exists('expect')`: Composer's `autoload_files.php` topological ordering can load a zero-dependency package's file before `pestphp/pest/src/Functions.php`, while PSR-4 autoloading makes `\Pest\Expectation` available immediately.
 
 ### Custom Expectations on `Specification`
 

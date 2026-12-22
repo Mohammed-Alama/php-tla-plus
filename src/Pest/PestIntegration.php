@@ -242,7 +242,7 @@ final class PestIntegration
 
     private static function pass(): void
     {
-        Assert::assertThat(null, Assert::anything());
+        Assert::assertThat(true, Assert::isTrue());
     }
 
     private static function fail(string $message): never

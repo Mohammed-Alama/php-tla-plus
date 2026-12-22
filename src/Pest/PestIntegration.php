@@ -137,7 +137,8 @@ final class PestIntegration
         /** @var \Pest\Expectation<mixed> $expectation */
         $expectation = new \Pest\Expectation(null);
 
-        $expectation->extend(
+        $this->registerExpectation(
+            $expectation,
             'toVerify',
             /** @return \Pest\Expectation<mixed> */
             function (
@@ -153,7 +154,8 @@ final class PestIntegration
             },
         );
 
-        $expectation->extend(
+        $this->registerExpectation(
+            $expectation,
             'toReach',
             /** @return \Pest\Expectation<mixed> */
             function (\Closure $predicate, ?int $maxDepth = null, ?int $maxStates = null): \Pest\Expectation {
@@ -163,7 +165,8 @@ final class PestIntegration
             },
         );
 
-        $expectation->extend(
+        $this->registerExpectation(
+            $expectation,
             'toViolateInvariant',
             /** @return \Pest\Expectation<mixed> */
             function (string $name, ?int $maxDepth = null, ?int $maxStates = null): \Pest\Expectation {
@@ -173,7 +176,8 @@ final class PestIntegration
             },
         );
 
-        $expectation->extend(
+        $this->registerExpectation(
+            $expectation,
             'toViolateActionProperty',
             /** @return \Pest\Expectation<mixed> */
             function (string $name, ?int $maxDepth = null, ?int $maxStates = null): \Pest\Expectation {
@@ -183,7 +187,8 @@ final class PestIntegration
             },
         );
 
-        $expectation->extend(
+        $this->registerExpectation(
+            $expectation,
             'toDeadlock',
             /** @return \Pest\Expectation<mixed> */
             function (?int $maxDepth = null, ?int $maxStates = null): \Pest\Expectation {
@@ -192,6 +197,15 @@ final class PestIntegration
                 return $this;
             },
         );
+    }
+
+    /**
+     * @param \Pest\Expectation<mixed> $expectation
+     * @param-closure-this \Pest\Expectation<mixed> $callback
+     */
+    private function registerExpectation(\Pest\Expectation $expectation, string $name, \Closure $callback): void
+    {
+        $expectation->extend($name, $callback);
     }
 
     private static function assertExpectedViolation(
